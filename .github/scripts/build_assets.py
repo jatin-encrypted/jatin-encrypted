@@ -404,9 +404,9 @@ def readme() -> str:
 </p>
 
 <p align="center">
-  The problem I keep coming back to: letting <b>probabilistic LLM reasoning act in the real world</b><br>
-  while <b>deterministic rules stay in charge</b>, so every action can be audited.<br>
-  <sub>Open to internships, full-time roles and collaborations. Email is the fastest way to reach me.</sub>
+  The problem I keep coming back to: letting <b>probabilistic LLM reasoning act in the real world</b>
+  while <b>deterministic rules stay in charge</b>, so every action can be audited.
+  <br><sub>Open to internships, full-time roles and collaborations. Email is the fastest way to reach me.</sub>
 </p>
 
 <br>
