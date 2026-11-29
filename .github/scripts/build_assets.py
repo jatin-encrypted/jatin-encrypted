@@ -25,7 +25,7 @@ LINKS = [  # soft keys under the hero
     ("portfolio", "Portfolio", PORTFOLIO),
     ("email", "Email", "mailto:jkukreja407@gmail.com"),
     ("linkedin", "LinkedIn", "https://www.linkedin.com/in/jatin-kukreja-833883m/"),
-    ("x", "X", "https://x.com/Jatink_8"),
+    ("x", "X", "https://x.com/Jatink_3"),
 ]
 THESIS_1 = "I build AI agents, Web3 and secure systems where"
 THESIS_2 = "the model proposes and deterministic rules decide."
