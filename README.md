@@ -6,7 +6,7 @@
   <a href="https://my-portfolio-eta-pink-5e8of4cg78.vercel.app"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/key-portfolio-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/key-portfolio-light.svg"><img src="assets/key-portfolio-dark.svg" alt="Portfolio" height="40"></picture></a>
   <a href="mailto:jkukreja407@gmail.com"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/key-email-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/key-email-light.svg"><img src="assets/key-email-dark.svg" alt="Email" height="40"></picture></a>
   <a href="https://www.linkedin.com/in/jatin-kukreja-833883m/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/key-linkedin-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/key-linkedin-light.svg"><img src="assets/key-linkedin-dark.svg" alt="LinkedIn" height="40"></picture></a>
-  <a href="https://x.com/Jatink_3"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/key-x-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/key-x-light.svg"><img src="assets/key-x-dark.svg" alt="X" height="40"></picture></a>
+  <a href="https://x.com/Jatink_8"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/key-x-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/key-x-light.svg"><img src="assets/key-x-dark.svg" alt="X" height="40"></picture></a>
 </p>
 
 <p align="center">
