@@ -1,8 +1,8 @@
-"""Draw the last year of contributions as a scope trace: dist/activity-{dark,light}.svg.
+"""Draw the last year of public contributions as a weekly chart: dist/activity-{dark,light}.svg.
 
 Run daily by .github/workflows/activity.yml. With GITHUB_TOKEN set it reads the
-GraphQL contribution calendar; without one it reads the public calendar page,
-which is handy for previewing locally.
+GraphQL contribution calendar; without one it reads the public calendar page
+(CALENDAR_HTML=<file> reads a saved copy), which is handy for previewing locally.
 """
 from __future__ import annotations
 
@@ -13,11 +13,12 @@ import re
 import sys
 import urllib.request
 
-from scope import THEMES, Doc, graticule, instrument, marker, measure, polyline
+from scope import THEMES, Doc, polyline
 
 LOGIN = os.environ.get("PROFILE_LOGIN", "jatin-encrypted")
 OUT = os.environ.get("OUT_DIR", "dist")
 UA = {"User-Agent": "profile-activity-card"}
+TNUM = {"tnum": True}
 
 QUERY = """query($login: String!) { user(login: $login) { contributionsCollection {
   contributionCalendar { weeks { contributionDays { date contributionCount } } } } } }"""
@@ -38,7 +39,6 @@ def from_graphql(token: str) -> list[tuple[dt.date, int]]:
 
 
 def from_public_page() -> list[tuple[dt.date, int]]:
-    """Parse the public calendar page; CALENDAR_HTML=<file> reads a saved copy instead."""
     if os.environ.get("CALENDAR_HTML"):
         with open(os.environ["CALENDAR_HTML"], encoding="utf-8") as fh:
             page = fh.read()
@@ -46,8 +46,7 @@ def from_public_page() -> list[tuple[dt.date, int]]:
         req = urllib.request.Request(f"https://github.com/users/{LOGIN}/contributions", headers=UA)
         with urllib.request.urlopen(req, timeout=30) as r:
             page = r.read().decode("utf-8")
-    dates = dict(re.findall(r'data-date="([\d-]+)"[^>]*?id="([^"]+)"', page))
-    dates = {cell: day for day, cell in dates.items()}
+    dates = {cell: day for day, cell in re.findall(r'data-date="([\d-]+)"[^>]*?id="([^"]+)"', page)}
     counts = {}
     for cell, tip in re.findall(r'<tool-tip[^>]*for="([^"]+)"[^>]*>([^<]*)</tool-tip>', page):
         if cell in dates:
@@ -62,91 +61,63 @@ def stats(days: list[tuple[dt.date, int]]) -> dict:
     for c in counts:
         run = run + 1 if c else 0
         longest = max(longest, run)
-    current = 0
-    for c in reversed(counts[:-1] if counts and counts[-1] == 0 else counts):
-        if not c:
-            break
-        current += 1
-    best = max(days, key=lambda d: d[1]) if days else (dt.date.today(), 0)
-    return {"total": sum(counts), "active": sum(1 for c in counts if c), "longest": longest,
-            "current": current, "best": best, "days": len(days)}
+    return {"total": sum(counts), "active": sum(1 for c in counts if c), "longest": longest}
+
+
+def plural(n: int, word: str) -> str:
+    return f"{n:,} {word}{'' if n == 1 else 's'}"
 
 
 def draw(days: list[tuple[dt.date, int]], theme: str, today: dt.date) -> Doc:
     P = THEMES[theme]
     s = stats(days)
-    W, H = 1200, 456
-    doc = Doc(W, H, f"{s['total']} contributions in the last 12 months across {s['active']} active days; "
-                    f"longest streak {s['longest']} days. Updated {today:%d %B %Y}.")
-    instrument(doc, P, 0, 0, W, H)
-    PX, PY, PW, PH = 64, 70, 800, 288
-    graticule(doc, P, PX, PY, PW, PH, cols=10, rows=4)
+    W, H = 1200, 372
+    summary = [  # (text, emphasised)
+        (f"In the year to {today.day} {today:%B}: ", False),
+        (plural(s["total"], "contribution"), True), (" on ", False),
+        (plural(s["active"], "day"), True), (", longest streak ", False),
+        (plural(s["longest"], "day"), True), (".", False),
+    ]
+    doc = Doc(W, H, "".join(t for t, _ in summary) + " Chart of contributions per week.")
 
-    sy = 51
-    doc.add(f'<rect x="{PX}" y="{sy - 16}" width="22" height="21" rx="4" fill="{P["ch4"]}"/>')
-    doc.text("4", PX + 11, sy, "monob", 13, P["bg"], "middle")
-    doc.text("contributions per week, last 12 months", PX + 32, sy, "mono", 15, P["fg"])
-    doc.text(f"updated {today:%d %b %Y}", PX + PW, sy, "mono", 15, P["sub"], "end")
+    x = 0.0
+    for text, strong in summary:
+        x += doc.text(text, x, 34, "medium" if strong else "body", 30,
+                      P["fg"] if strong else P["muted"], features=TNUM)
 
-    n = max(len(days), 1)
-    step = PW / n
-    xs = [PX + (i + 0.5) * step for i in range(n)]
+    top, base = 96, 300
     weeks = [days[i:i + 7] for i in range(0, len(days), 7)]
     totals = [sum(c for _, c in w) for w in weeks]
     peak = max(totals + [1])
-    base = PY + PH - 14
-    span = PH - 40
-    # weekly totals as a stepped trace, like a sampled signal held for one week
-    pts, x = [], float(PX)
+    step = W / max(len(days), 1)
+
+    pts, x = [], 0.0
     for w, total in zip(weeks, totals):
-        y = base - span * total / peak
+        y = base - (base - top) * total / peak
         pts += [(x, y), (x + step * len(w), y)]
         x += step * len(w)
-    trace = polyline(pts) if pts else f"M{PX} {base}H{PX + PW}"
-    doc.add(f'<path d="{trace}L{PX + PW} {base}L{PX} {base}z" fill="{P["ch4"]}" opacity=".1"/>')
-    common = 'fill="none" stroke-linejoin="round" stroke-linecap="round"'
-    if P["glow"]:
-        doc.defs.append('<filter id="bloom" x="-5%" y="-30%" width="110%" height="160%">'
-                        '<feGaussianBlur stdDeviation="3"/></filter>')
-        doc.add(f'<path d="{trace}" {common} stroke="{P["ch4"]}" stroke-width="5" opacity=".5" filter="url(#bloom)"/>')
-    doc.add(f'<path d="{trace}" {common} stroke="{P["ch4"]}" stroke-width="2.4"/>')
-    top_week = max(range(len(totals)), key=totals.__getitem__) if totals else 0
-    if totals and totals[top_week]:
-        tx = PX + step * 7 * (top_week + 0.5)
-        doc.text(f"{totals[top_week]} in one week", tx, base - span - 10, "mono", 13, P["sub"],
-                 "end" if tx > PX + PW * .75 else "start" if tx < PX + PW * .25 else "middle")
-    marker(doc, P, PX, base, "4", P["ch4"])
-    if not s["total"]:
-        doc.text("No public contributions in this window yet", PX + PW / 2, PY + PH / 2 - 12, "body", 20,
-                 P["sub"], "middle")
+    trace = polyline(pts) if pts else f"M0 {base}H{W}"
+    doc.add(f'<path d="{trace}L{W} {base}L0 {base}z" fill="{P["accent"]}" opacity=".12"/>',
+            f'<path d="M0 {base}H{W}" stroke="{P["rule"]}" stroke-width="2"/>',
+            f'<path d="{trace}" fill="none" stroke="{P["accent"]}" stroke-width="3" stroke-linejoin="round"/>')
 
-    # month ticks along the time axis
+    if any(totals):
+        i = totals.index(peak)
+        px = step * 7 * i + step * len(weeks[i]) / 2
+        label = f"{peak} in the week of {weeks[i][0][0].day} {weeks[i][0][0]:%b}"
+        anchor = "start" if px < W * .3 else "end" if px > W * .7 else "middle"
+        doc.text(label, px + (14 if anchor == "start" else -14 if anchor == "end" else 0), top - 14,
+                 "body", 22, P["muted"], anchor, features=TNUM)
+
     for i, (day, _) in enumerate(days):
-        if day.day == 1 and 24 < xs[i] - PX < PW - 24:
-            doc.add(f'<path d="M{xs[i]:.1f} {PY + PH}v8" stroke="{P["grid2"]}"/>')
-            doc.text(day.strftime("%b"), xs[i], PY + PH + 30, "mono", 13, P["sub"], "middle")
-
-    MX = PX + PW + 34
-    MW = W - 30 - MX
-    best_day, best_count = s["best"]
-    rows = [
-        ("Total", f"{s['total']:,}", "contributions"),
-        ("Active days", f"{s['active']}", f"out of {s['days']}"),
-        ("Longest streak", f"{s['longest']} d", f"current: {s['current']} d"),
-        ("Busiest day", f"{best_count}", f"{best_day:%d %b %Y}" if best_count else "none yet"),
-    ]
-    rh = PH / len(rows)
-    for i, (label, value, note) in enumerate(rows):
-        y0 = PY + i * rh
-        if i:
-            doc.add(f'<path d="M{MX} {y0:.1f}H{MX + MW}" stroke="{P["grid"]}"/>')
-        doc.text(label, MX, y0 + 24, "strong", 16, P["fg"])
-        vw = doc.text(value, MX, y0 + 56, "display", 28, P["fg"])
-        if measure(note, "body", 15) < MW - vw - 12:
-            doc.text(note, MX + MW, y0 + 56, "body", 15, P["sub"], "end")
-
-    doc.text("Each step on the trace is one week of public contributions.", PX, H - 34, "body", 16, P["sub"])
-    doc.text(f"github.com/{LOGIN}", W - 30, H - 34, "body", 16, P["sub"], "end")
+        if day.day == 1:
+            mx = step * (i + .5)
+            if 30 < mx < W - 30:
+                doc.add(f'<path d="M{mx:.1f} {base}v10" stroke="{P["rule"]}" stroke-width="2"/>')
+                doc.text(day.strftime("%b"), mx, base + 42, "body", 22, P["muted"], "middle")
+    if not s["total"]:
+        doc.text("No public contributions in this window yet.", W / 2, (top + base) / 2, "body", 26,
+                 P["muted"], "middle")
     return doc
 
 

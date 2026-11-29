@@ -4,7 +4,10 @@ Every string is set as outlined glyphs: each glyph is a <path> in <defs>,
 placed with <use>. GitHub serves README SVGs with the header
 `Content-Security-Policy: default-src 'none'`, which blocks embedded web
 fonts, so real outlines are the only way the type renders the same for every
-visitor. The outlines come from the OFL fonts in .github/fonts.
+visitor. The outlines come from Geist (OFL) in .github/fonts.
+
+The SVGs have no background of their own: they sit on GitHub's page, so the
+colours below are GitHub's own foreground, muted and link colours per theme.
 """
 from __future__ import annotations
 
@@ -23,32 +26,14 @@ FONTS = os.path.join(HERE, "..", "fonts")
 
 # key: (file, variable-axis location, glyph-id prefix)
 FACES = {
-    "display": ("Archivo.ttf", {"wght": 800, "wdth": 125}, "d"),
-    "title": ("Archivo.ttf", {"wght": 700, "wdth": 112}, "t"),
-    "body": ("Archivo.ttf", {"wght": 420, "wdth": 100}, "b"),
-    "strong": ("Archivo.ttf", {"wght": 620, "wdth": 100}, "s"),
-    "mono": ("MartianMono.ttf", {"wght": 400, "wdth": 87.5}, "m"),
-    "monob": ("MartianMono.ttf", {"wght": 620, "wdth": 87.5}, "n"),
+    "display": ("Geist.ttf", {"wght": 700}, "d"),
+    "medium": ("Geist.ttf", {"wght": 560}, "m"),
+    "body": ("Geist.ttf", {"wght": 400}, "b"),
 }
 
-# Oscilloscope channel colours: CH1 yellow, CH2 cyan, CH3 magenta, CH4 green,
-# plus orange for the math channel. "light" is the instrument's ink-saver mode,
-# the inverted palette scopes use when printing a screenshot.
 THEMES = {
-    "dark": {
-        "bezel": "#151F25", "bg": "#0A161C", "panel": "#0F1E25",
-        "grid": "#26404B", "grid2": "#2E4B57",
-        "fg": "#E4EEF1", "sub": "#9BB1BA", "mute": "#647E89",
-        "ch1": "#F2D53C", "ch2": "#3CCFE3", "ch3": "#EE6AC6", "ch4": "#63DB82", "math": "#FF8A4C",
-        "glow": True,
-    },
-    "light": {
-        "bezel": "#EEF3F5", "bg": "#FFFFFF", "panel": "#F6F9FA",
-        "grid": "#C9D7DD", "grid2": "#B4C6CD",
-        "fg": "#0E1E25", "sub": "#3F5966", "mute": "#6F8792",
-        "ch1": "#9C7A00", "ch2": "#00798C", "ch3": "#AE1F79", "ch4": "#1B7F37", "math": "#BF4414",
-        "glow": False,
-    },
+    "dark": {"fg": "#f0f6fc", "muted": "#9198a1", "rule": "#3d444d", "accent": "#4493f8"},
+    "light": {"fg": "#1f2328", "muted": "#59636e", "rule": "#d1d9e0", "accent": "#0969da"},
 }
 
 
@@ -70,12 +55,12 @@ class Face:
         self.font = hb.Font(hb.Face(out.getvalue()))
         self._outlines: dict[int, str] = {}
 
-    def shape(self, text: str, tracking: float = 0.0):
+    def shape(self, text: str, tracking: float = 0.0, features: dict | None = None):
         """Glyphs as [(gid, x, y)] in font units, and the run's advance. Tracking is in em."""
         buf = hb.Buffer()
         buf.add_str(text)
         buf.guess_segment_properties()
-        hb.shape(self.font, buf, {})
+        hb.shape(self.font, buf, features or {})
         track = tracking * self.upem
         run, x = [], 0.0
         for info, pos in zip(buf.glyph_infos, buf.glyph_positions):
@@ -96,16 +81,16 @@ def face(key: str) -> Face:
     return Face(key)
 
 
-def measure(text: str, key: str, size: float, tracking: float = 0.0) -> float:
+def measure(text: str, key: str, size: float, tracking: float = 0.0, features: dict | None = None) -> float:
     f = face(key)
-    return f.shape(text, tracking)[1] * size / f.upem
+    return f.shape(text, tracking, features)[1] * size / f.upem
 
 
-def wrap(text: str, key: str, size: float, width: float) -> list[str]:
+def wrap(text: str, key: str, size: float, width: float, tracking: float = 0.0) -> list[str]:
     lines, cur = [], ""
     for word in text.split():
         trial = f"{cur} {word}".strip()
-        if cur and measure(trial, key, size) > width:
+        if cur and measure(trial, key, size, tracking) > width:
             lines.append(cur)
             cur = word
         else:
@@ -113,13 +98,6 @@ def wrap(text: str, key: str, size: float, width: float) -> list[str]:
     if cur:
         lines.append(cur)
     return lines
-
-
-def fit(text: str, key: str, size: float, width: float, floor: float = 8) -> float:
-    """Largest size <= `size` at which `text` fits in `width`."""
-    while size > floor and measure(text, key, size) > width:
-        size -= 0.5
-    return size
 
 
 def attr(value: str) -> str:
@@ -133,17 +111,16 @@ class Doc:
         self.w, self.h, self.label = width, height, label
         self.body: list[str] = []
         self.defs: list[str] = []
-        self.css: list[str] = []
         self._glyphs: dict[str, str] = {}
 
     def add(self, *parts: str) -> "Doc":
         self.body.extend(parts)
         return self
 
-    def text(self, s: str, x: float, y: float, key: str = "body", size: float = 16,
-             fill: str = "#000", anchor: str = "start", tracking: float = 0.0, extra: str = "") -> float:
+    def text(self, s: str, x: float, y: float, key: str = "body", size: float = 16, fill: str = "#000",
+             anchor: str = "start", tracking: float = 0.0, features: dict | None = None) -> float:
         f = face(key)
-        run, advance = f.shape(s, tracking)
+        run, advance = f.shape(s, tracking, features)
         k = size / f.upem
         width = advance * k
         if anchor == "middle":
@@ -160,63 +137,21 @@ class Doc:
             y_attr = f' y="{-gy:.0f}"' if gy else ""
             uses.append(f'<use href="#{ref}" x="{gx:.0f}"{y_attr}/>')
         if uses:
-            self.body.append(
-                f'<g transform="translate({x:.2f} {y:.2f}) scale({k:.5f} {-k:.5f})" fill="{fill}"{extra}>'
-                + "".join(uses) + "</g>")
+            self.body.append(f'<g transform="translate({x:.2f} {y:.2f}) scale({k:.5f} {-k:.5f})" '
+                             f'fill="{fill}">' + "".join(uses) + "</g>")
         return width
 
     def svg(self) -> str:
         glyphs = "".join(f'<path id="{ref}" d="{d}"/>' for ref, d in self._glyphs.items())
-        css = f"<style>{''.join(self.css)}</style>" if self.css else ""
-        return (
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" height="{self.h}" '
-            f'viewBox="0 0 {self.w} {self.h}" role="img" aria-label="{attr(self.label)}">'
-            f"<title>{escape(self.label)}</title>{css}<defs>{glyphs}{''.join(self.defs)}</defs>"
-            + "".join(self.body) + "</svg>\n")
+        return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" height="{self.h}" '
+                f'viewBox="0 0 {self.w} {self.h}" role="img" aria-label="{attr(self.label)}">'
+                f"<title>{escape(self.label)}</title><defs>{glyphs}{''.join(self.defs)}</defs>"
+                + "".join(self.body) + "</svg>\n")
 
     def save(self, path: str) -> None:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(self.svg())
-
-
-# ---------------------------------------------------------------- instrument parts
-
-def instrument(doc: Doc, P: dict, x: float, y: float, w: float, h: float) -> None:
-    """Bezel plus the screen inset inside it."""
-    doc.add(f'<rect x="{x + .5}" y="{y + .5}" width="{w - 1}" height="{h - 1}" rx="22" '
-            f'fill="{P["bezel"]}" stroke="{P["grid2"]}"/>',
-            f'<rect x="{x + 16}" y="{y + 16}" width="{w - 32}" height="{h - 32}" rx="12" fill="{P["bg"]}"/>')
-
-
-def graticule(doc: Doc, P: dict, x: float, y: float, w: float, h: float,
-              cols: int = 10, rows: int = 8, ticks: bool = True) -> None:
-    """Dotted division grid with tick-marked centre axes, as on a scope screen."""
-    dx, dy = w / cols, h / rows
-    dots = [f"M{x + i * dx:.1f} {y}V{y + h}" for i in range(1, cols)]
-    dots += [f"M{x} {y + j * dy:.1f}H{x + w}" for j in range(1, rows)]
-    doc.add(f'<path d="{"".join(dots)}" fill="none" stroke="{P["grid"]}" stroke-width="1.6" '
-            f'stroke-linecap="round" stroke-dasharray="0 {dx / 5:.2f}"/>')
-    cx, cy = x + w / 2, y + h / 2
-    axes = [f"M{x} {cy:.1f}H{x + w}M{cx:.1f} {y}V{y + h}"]
-    if ticks:
-        axes += [f"M{x + i * dx / 5:.1f} {cy - 4:.1f}v8" for i in range(cols * 5 + 1)]
-        axes += [f"M{cx - 4:.1f} {y + j * dy / 5:.1f}h8" for j in range(rows * 5 + 1)]
-    doc.add(f'<path d="{"".join(axes)}" fill="none" stroke="{P["grid"]}" stroke-width="1"/>',
-            f'<rect x="{x}" y="{y}" width="{w}" height="{h}" fill="none" stroke="{P["grid2"]}"/>')
-
-
-def marker(doc: Doc, P: dict, x: float, y: float, label: str, color: str, side: str = "left") -> None:
-    """Channel ground or trigger tag sitting on the graticule edge."""
-    w, h = 22, 18
-    if side == "left":
-        d = f"M{x - w - 6} {y - h / 2}h{w}l6 {h / 2}l-6 {h / 2}h-{w}z"
-        tx = x - w / 2 - 6
-    else:
-        d = f"M{x + w + 6} {y - h / 2}h-{w}l-6 {h / 2}l6 {h / 2}h{w}z"
-        tx = x + w / 2 + 6
-    doc.add(f'<path d="{d}" fill="{color}"/>')
-    doc.text(label, tx, y + 5, "monob", 12.5, P["bg"], "middle")
 
 
 def polyline(points) -> str:
