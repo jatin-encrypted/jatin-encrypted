@@ -31,9 +31,14 @@ FACES = {
     "body": ("Geist.ttf", {"wght": 400}, "b"),
 }
 
+# fg/muted/rule follow GitHub's own palette so the type sits natively on the page.
+# The accent is the portfolio's lime (#c4f04a), with its darker ink (#3b6400) on light;
+# it means one thing everywhere: the step where a deterministic rule decides.
 THEMES = {
-    "dark": {"fg": "#f0f6fc", "muted": "#9198a1", "rule": "#3d444d", "accent": "#4493f8"},
-    "light": {"fg": "#1f2328", "muted": "#59636e", "rule": "#d1d9e0", "accent": "#0969da"},
+    "dark": {"fg": "#f0f6fc", "muted": "#9198a1", "rule": "#3d444d", "surface": "#151b23",
+             "accent": "#c4f04a", "on_accent": "#0a0b0d"},
+    "light": {"fg": "#1f2328", "muted": "#59636e", "rule": "#d1d9e0", "surface": "#f6f8fa",
+              "accent": "#3b6400", "on_accent": "#ffffff"},
 }
 
 
